@@ -1,0 +1,17 @@
+[package]
+name = "varint-codec"
+version = "0.1.0"
+edition = "2021"
+authors = ["S. Richter"]
+license = "MIT"
+description = "Unsigned LEB128 varint encoder and decoder for byte streams."
+
+[lib]
+name = "varint_codec"
+path = "src/lib.rs"
+
+[[bin]]
+name = "varint"
+path = "src/main.rs"
+
+[dependencies]
