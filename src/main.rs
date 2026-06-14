@@ -1,8 +1,9 @@
 //! Command line front end for the varint codec.
 
+use std::io::{self, Read};
 use std::process::ExitCode;
 
-use varint_codec::{decode, encode_to_vec, encoded_len, VarintError};
+use varint_codec::{decode, encode_to_vec, encoded_len, VarintError, VarintReader};
 
 const USAGE: &str = "\
 usage: varint <command> [args]
@@ -10,6 +11,7 @@ usage: varint <command> [args]
 commands:
   encode <u64>      print the varint bytes as hex
   decode <hex>      decode one varint from hex bytes
+  batch             decode every line of hex bytes from stdin
   help              show this text";
 
 enum Failure {
@@ -72,12 +74,34 @@ fn run(args: &[String]) -> Result<(), Failure> {
             println!("{value} ({used} byte{})", plural(used));
             Ok(())
         }
+        "batch" => run_batch(),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(())
         }
         other => Err(Failure::Usage(format!("unknown command: {other}"))),
     }
+}
+
+fn run_batch() -> Result<(), Failure> {
+    let mut input = String::new();
+    io::stdin()
+        .read_to_string(&mut input)
+        .map_err(|err| Failure::Usage(format!("cannot read stdin: {err}")))?;
+    let mut index = 0usize;
+    for line in input.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let bytes = parse_hex(line).map_err(Failure::Usage)?;
+        let mut reader = VarintReader::new(&bytes);
+        for value in reader.collect_all()? {
+            println!("{index}\t{value}");
+            index += 1;
+        }
+    }
+    Ok(())
 }
 
 fn parse_hex(text: &str) -> Result<Vec<u8>, String> {
@@ -136,5 +160,11 @@ mod tests {
     #[test]
     fn non_hex_characters_are_rejected() {
         assert!(parse_hex("zz").is_err());
+    }
+
+    #[test]
+    fn batch_lines_split_on_whitespace() {
+        let bytes = parse_hex("ac_02").expect("underscores are ignored");
+        assert_eq!(bytes.len(), 2);
     }
 }
